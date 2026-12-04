@@ -1,69 +1,62 @@
-pipeline 
-{
+pipeline {
     agent any
 
-    stages {
-        stage('Docker Verification') {
-            steps {
-               sh '''
-                    docker --version
-                    docker version --format '{{.Client.Version}}'
-                    docker version --format '{{.Server.Version}}'
-
-                    echo "Docker and Docker Compose versions verified successfully."
-               '''
+    stages{
+        stage("Checkout"){
+            steps{
+                echo "========Checkout========"
+                git branch: 'main', url: 'https://github.com/karthibalaraman/student-app-jenkins.git'
             }
         }
-        stage('Build Docker Image') {
-            steps {
+        stage("Build"){
+            steps{
+                echo "========Build========"
                 sh '''
-                    echo "Building Docker image..."
-                    docker build -t student-app:$BUILD_NUMBER .
-
-                    echo "Docker image built successfully: student-app:$BUILD_NUMBER"
+                docker build -t student-app-jenkins:$BUILD_NUMBER .
                 '''
             }
         }
-        stage('Docker Hub Login') {
-            steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
-                    sh '''
-                        echo "Logging in to Docker Hub..."
-                        echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin
 
-                        echo "Docker Hub login successful."
-                    '''
-                }
+        stage('test'){
+            steps{  
+                echo "========test========"
+                sh '''
+                docker image inspect student-app-jenkins:$BUILD_NUMBER
+                '''
+            }
+        }
+        stage('Login'){
+            steps{  
+                script{
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
+                        echo "========Login========"
+                        sh 'docker login -u $DOCKER_USERNAME -p $DOCKER_PASSWORD'
+
+                        sh '''
+                        echo "========push========"
+
+                docker tag student-app-jenkins:$BUILD_NUMBER $DOCKER_USERNAME/student-app-jenkins:$BUILD_NUMBER
+                docker push $DOCKER_USERNAME/student-app-jenkins:$BUILD_NUMBER
+
+                '''
+                    }
+                
+                
             }
         }
 
-        stage('Push Docker Image to Docker Hub') {
-            steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
-                    sh '''
-                        echo "Logging in to Docker Hub..."
-                        echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin
+        stage('Deploy'){
+            steps{  
+                echo "========Deploy========"
+                sh '''
 
-                        echo "Docker Hub login successful."
+                docker rm -f student-app-new || true
+                docker run -d -p 8082:80 --name student-app-new $DOCKER_USERNAME/student-app-jenkins:$BUILD_NUMBER
 
-                        echo "Pushing Docker image to Docker Hub..."
-                    docker tag student-app:$BUILD_NUMBER $DOCKER_USER/student-app:$BUILD_NUMBER
-                    docker push $DOCKER_USER/student-app:$BUILD_NUMBER
-
-                    echo "Docker image pushed successfully to Docker Hub: $DOCKER_USER/student-app:$BUILD_NUMBER"
-                    '''
-                }
+                docker inspect -f '{{.State.Running}}' student-app-new | grep true
+                '''
             }
         }
-
-        
+        }
     }
-
-    post {
-            always {
-                sh 'docker logout || true'
-                echo "Logged out from Docker Hub."
-
-            }
-        }
 }
