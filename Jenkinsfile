@@ -86,6 +86,8 @@ pipeline {
                 )]) {
                     sh '''
                         docker rm -f student-app-new || true
+                        docker stop  student-app-container
+                        docker rm -f  student-app-container
 
                         docker run -d \
                             -p 8082:80 \
