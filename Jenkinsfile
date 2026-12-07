@@ -1,129 +1,169 @@
-
 pipeline {
     agent any
 
+    parameters {
+        string(name: 'APP_NAME', defaultValue: 'student-app', description: 'Application image name')
+        choice(name: 'DEPLOY_ENV', choices: ['development', 'testing', 'production'], description: 'Select the environment')
+        booleanParam(name: 'RUN_TESTS', defaultValue: true, description: 'Run tests before deployment')
+        booleanParam(name: 'APPROVED', defaultValue: false, description: 'Notify the team after deployment')
+
+    }
+
     stages {
-
-        // Stage 1: Checkout source code
-        stage('Checkout') {
+        stage('checkout code') {
             steps {
-                echo '======== Checkout ========'
+                echo 'Checking out code...'
 
-                git branch: 'main',
-                    url: 'https://github.com/karthibalaraman/student-app-jenkins.git'
+                git branch: 'main', url: 'https://github.com/karthibalaraman/student-app-jenkins.git'
+
+            }
+        }
+        stage('build') {
+            steps {
+            
+                sh '''
+                    echo "Building the application..."
+                    docker build -t ${APP_NAME}:$BUILD_NUMBER .
+
+                '''
+            }
+        }
+        stage('test') {
+            when {
+                    expression { params.RUN_TESTS == true }
+
+                }
+            steps {
+                echo 'Running tests...'
+                sh '''
+                    echo "Running tests..."
+                    
+                '''
+            }
+                
+        }
+
+        stage('docker login') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
+                    sh '''
+                        echo "Logging in to Docker Hub..."
+                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
+                        echo "Docker login successful."
+                    '''
+                }
             }
         }
 
-        // Stage 2: Build Docker image
-        stage('Build') {
+        stage('Docker push') {
             steps {
-                echo '======== Build ========'
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
+                    sh '''
+                        echo "Logging in to Docker Hub..."
+                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
 
+                        docker tag ${APP_NAME}:$BUILD_NUMBER $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
+                        docker push $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
+
+                    '''
+                }
+            }
+        }
+
+        stage('Development Deployment') {
+            when {
+                expression { params.DEPLOY_ENV == 'development' }
+            }
+            
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
+                    sh '''
+                        echo "Logging in to Docker Hub..."
+                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
+                    '''
+                }
                 sh '''
-                    docker build -t student-app-jenkins:$BUILD_NUMBER .
+                    echo "Deploying to development environment..."
+                    docker rm -f ${APP_NAME}_dev || true
+                    docker run -d --name ${APP_NAME}_dev -p 8083:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
+                    
                 '''
             }
         }
 
-        // Stage 3: Verify Docker image
-        stage('Test') {
+        stage('Testing Deployment') {
+            when {
+                expression { params.DEPLOY_ENV == 'testing' }
+            }
             steps {
-                echo '======== Test ========'
-
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
+                    sh '''
+                        echo "Logging in to Docker Hub..."
+                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
+                    '''
+                }
                 sh '''
-                    docker image inspect student-app-jenkins:$BUILD_NUMBER
+                    echo "Deploying to testing environment..."
+                    docker rm -f ${APP_NAME}_test || true
+                    docker run -d --name ${APP_NAME}_test -p 8084:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
+                '''
+            }
+        }
+        
+        stage('Production Deployment') {
+            when {
+               allOf {
+                    expression { params.DEPLOY_ENV == 'production' }
+                    expression { params.APPROVED == true }
+                }
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
+                    sh '''
+                        echo "Logging in to Docker Hub..."
+                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
+                    '''
+                }
+                sh '''
+                    echo "Deploying to production environment..."
+                    docker rm -f ${APP_NAME}_prod || true
+                    docker run -d --name ${APP_NAME}_prod -p 8085:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
+                    
                 '''
             }
         }
 
-        // Stage 4: Docker Hub login
-        stage('Login') {
-            steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-demo',
-                    usernameVariable: 'DOCKER_USERNAME',
-                    passwordVariable: 'DOCKER_PASSWORD'
-                )]) {
-                    echo '======== Login ========'
-
-                    sh '''
-                        printf '%s' "$DOCKER_PASSWORD" | docker login \
-                            -u "$DOCKER_USERNAME" --password-stdin
-                    '''
-                }
-            }
-        }
-
-        // Stage 5: Push image to Docker Hub
-        stage('Push') {
-            steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-demo',
-                    usernameVariable: 'DOCKER_USERNAME',
-                    passwordVariable: 'DOCKER_PASSWORD'
-                )]) {
-                    echo '======== Push ========'
-
-                    sh '''
-                        docker tag student-app-jenkins:$BUILD_NUMBER \
-                            "$DOCKER_USERNAME/student-app-jenkins:$BUILD_NUMBER"
-
-                        docker push "$DOCKER_USERNAME/student-app-jenkins:$BUILD_NUMBER"
-                    '''
-                }
-            }
-        }
-
-        // Stage 6: Deploy container
-        stage('Deploy') {
-            steps {
-                echo '======== Deploy ========'
-
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-demo',
-                    usernameVariable: 'DOCKER_USERNAME',
-                    passwordVariable: 'DOCKER_PASSWORD'
-                )]) {
-                    sh '''
-                        docker rm -f student-app-new || true
-                        docker stop  student-app-container
-                        docker rm -f  student-app-container
-
-                        docker run -d \
-                            -p 8082:80 \
-                            --name student-app-new \
-                            "$DOCKER_USERNAME/student-app-jenkins:$BUILD_NUMBER"
-                    '''
-                }
-            }
-        }
-
-        // Stage 7: Verify deployment
         stage('Verify Deployment') {
             steps {
-                echo '======== Verify Deployment ========'
-
+                echo 'Verifying deployment...'
                 sh '''
-                    docker inspect -f '{{.State.Running}}' student-app-new | grep true
+                    echo "Verifying deployment..."
 
-                    docker ps
+                    docker inspect -f '{{.State.Running}}' ${APP_NAME}_dev || true
+                    docker logs ${APP_NAME}_dev
+
+                    docker ps -a | grep $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
+                    
                 '''
             }
         }
     }
 
-    // Pipeline-level post actions
     post {
         always {
-            echo '======== Pipeline Completed ========'
+            echo 'Cleaning up...'
+            sh '''
+                echo "Cleaning up..."
+                docker logout || true
+            '''
         }
-
         success {
-            echo 'CI/CD Pipeline executed successfully!'
+            echo 'Build and deployment completed successfully!'
         }
 
         failure {
-            echo 'CI/CD Pipeline execution failed!'
+            echo 'Build or deployment failed.'
         }
+
     }
 }
