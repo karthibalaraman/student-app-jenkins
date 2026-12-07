@@ -5,7 +5,7 @@ pipeline {
         string(name: 'APP_NAME', defaultValue: 'student-app', description: 'Application image name')
         choice(name: 'DEPLOY_ENV', choices: ['development', 'testing', 'production'], description: 'Select the environment')
         booleanParam(name: 'RUN_TESTS', defaultValue: true, description: 'Run tests before deployment')
-        booleanParam(name: 'APPROVED', defaultValue: false, description: 'Notify the team after deployment')
+        booleanParam(name: 'APPROVED', defaultValue: true, description: 'Notify the team after deployment')
 
     }
 
