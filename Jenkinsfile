@@ -21,7 +21,7 @@ pipeline {
                 sh '''
                     echo "Building the application..."
                     # Add your build commands here
-                    docker build -t ${APP_NAME}:$BUILD_NUMBER .
+                    docker build -t ${APP_NAME}:${BUILD_NUMBER} .
                 '''
             }
         }
