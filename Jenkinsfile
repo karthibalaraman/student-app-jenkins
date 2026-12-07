@@ -2,7 +2,7 @@ pipeline {
     agent any
     
     parameters {
-        booleanParam(name: 'FORCE_FAILURE', defaultValue: false, description: 'Run tests after build')
+        booleanParam(name: 'FORCE_FAILURE', defaultValue: true, description: 'Run tests after build')
     }
 
 
