@@ -29,13 +29,16 @@ pipeline {
         }
 
         stage('timeout') {
-            steps {
-                echo 'Timeout...'
-                timeout(time: 1, unit: 'MINUTES') {
-                    sh 'sleep 90'
-                }
+                steps {
+                    echo 'Timeout...'
+
+                     catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+                       timeout(time: 1, unit: 'MINUTES') {
+                           sh 'sleep 90'
+                              }
+                         }
+                 }
             }
-        }
 
         stage('test'){
             steps {
