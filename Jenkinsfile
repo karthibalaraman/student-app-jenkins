@@ -121,6 +121,8 @@ pipeline {
                 expression { params.DEPLOY_ENV == 'production' }
             }
             steps {
+                echo "production Deployment requested. Please ensure you have the necessary approvals before proceeding."
+                input message: 'Do you want to proceed with production deployment?', ok: 'Yes, Deploy'
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
                     sh '''
                         echo "Logging into Docker Hub..."
@@ -128,11 +130,7 @@ pipeline {
                     '''
                 echo "Deploying application: ${params.APP_NAME} to production environment"
                 // Add deployment steps for production environment here
-                input message: "Are you sure you want to deploy to production? (yes/no)"
-                    if [ "$?" -ne 0 ]; then
-                        echo "Deployment to production aborted."
-                        exit 1
-                    fi
+                
                 sh '''
                     echo "Deploying to production environment..."
                     # Add your deployment commands here
@@ -159,6 +157,8 @@ pipeline {
         failure {
             echo "Pipeline failed"
     }
+    aborted {
+            echo "Pipeline was aborted"
     }
     
 }
