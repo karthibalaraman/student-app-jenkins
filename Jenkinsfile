@@ -27,7 +27,7 @@ pipeline {
         stage('build') {
             steps {
                 echo "Building ${params.APP_NAME}..."
-                sh ' docker build -t ${params.APP_NAME}:${BUILD_NUMBER } .'
+                sh 'docker build -t ${APP_NAME}:${BUILD_NUMBER} .'
             }
         }
 
@@ -42,7 +42,7 @@ pipeline {
                 mkdir -p test-reports
                 touch test-reports/test-results.txt
 
-                echo "application name: ${params.APP_NAME}" > test-reports/test-results.txt
+                echo "application name: ${APP_NAME}" > test-reports/test-results.txt
                 echo "application build number: $BUILD_NUMBER" >> test-reports/test-results.txt
                 echo "application build date: $(date)" >> test-reports/test-results.txt
                 '''
