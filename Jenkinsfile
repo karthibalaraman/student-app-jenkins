@@ -27,7 +27,7 @@ pipeline {
         stage('build') {
             steps {
                 echo "Building ${params.APP_NAME}..."
-                sh ' docker build -t ${params.APP_NAME}:$BUILD_NUMBER .'
+                sh ' docker build -t ${params.APP_NAME}:${BUILD_NUMBER } .'
             }
         }
 
