@@ -33,7 +33,7 @@ pipeline {
             when {
                 expression { return params.PUSH_IMAGE }
             }
-            steps {
+                steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
                     script {
                     echo "Tagging ${params.APP_NAME} with image version ${params.IMAGE_VERSION}"
@@ -42,6 +42,7 @@ pipeline {
 
                 }
             }
+        }
         }
 
         stage('docker login') {
@@ -55,6 +56,7 @@ pipeline {
                     // Add docker login steps here
                     sh 'docker login -u $DOCKER_USERNAME -p $DOCKER_PASSWORD'
                 }
+            }
             }
             
         }
@@ -70,6 +72,7 @@ pipeline {
                     echo "docker push ${params.APP_NAME}:${params.IMAGE_VERSION}"
                 }
             }
+        }
         }
     }
     post {
