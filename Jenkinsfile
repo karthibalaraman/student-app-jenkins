@@ -81,13 +81,15 @@ pipeline {
                         echo "Logging in to Docker Hub..."
                         echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
                     '''
-                }
-                sh '''
+
+                    sh '''
                     echo "Deploying to development environment..."
                     docker rm -f ${APP_NAME}_dev || true
                     docker run -d --name ${APP_NAME}_dev -p 8083:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
                     
                 '''
+                }
+                
             }
         }
 
@@ -101,12 +103,14 @@ pipeline {
                         echo "Logging in to Docker Hub..."
                         echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
                     '''
-                }
-                sh '''
+
+                    sh '''
                     echo "Deploying to testing environment..."
                     docker rm -f ${APP_NAME}_test || true
                     docker run -d --name ${APP_NAME}_test -p 8084:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
-                '''
+                    '''
+                }
+                
             }
         }
         
@@ -123,13 +127,15 @@ pipeline {
                         echo "Logging in to Docker Hub..."
                         echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
                     '''
-                }
-                sh '''
+
+                    sh '''
                     echo "Deploying to production environment..."
                     docker rm -f ${APP_NAME}_prod || true
                     docker run -d --name ${APP_NAME}_prod -p 8085:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
                     
                 '''
+                }
+                
             }
         }
 
