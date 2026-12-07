@@ -37,7 +37,7 @@ pipeline {
                 echo "'Forcing pipeline failure for testing."
             }
         }
-        stage{'force failure'} {
+        stage{'force Failure'} {
             when {
                 expression { return params.FORCE_FAILURE }
             }
