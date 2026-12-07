@@ -1,76 +1,79 @@
 pipeline {
     agent any
-    
-    parameters {
-        booleanParam(name: 'FORCE_FAILURE', defaultValue: true, description: 'Run tests after build')
-    }
-
 
     stages {
-        stage('Checkout') {
+        stage('checkout') {
             steps {
                 echo 'Checking out code...'
-                // Add your checkout steps here
                 git branch: 'main', url: 'https://github.com/karthibalaraman/student-app-jenkins.git'
             }
         }
-        stage('Build') {
+        stage('build') {
             steps {
                 echo 'Building...'
-                // Add your build steps here
-                sh '''
-                    echo "Building the project..."
-                    # Add your build commands here
-                    docker build -t student-app:$BUILD_NUMBER .
-                '''
-            }
-        }
-        
-        stage('Test') {
-            when {
-                expression { return !params.FORCE_FAILURE}
-            }
-            steps {
-                echo 'Running tests...'
-                // Add your test steps here
+                sh 'docker build -t student-app:$BUILD_NUMBER .'
 
-                sh '''
-                    docker run --rm student-app:$BUILD_NUMBER \
-                        sh -c 'test -s /usr/share/nginx/html/index.html'
-                '''
             }
         }
-        stage('Force Failure') {
-            when {
-                expression { return params.FORCE_FAILURE }
-            }
+        stage('retry') {
             steps {
-                echo 'Forcing pipeline failure...'
-                // Add your steps to force failure here
-                error('Pipeline failed due to FORCE_FAILURE parameter being set to true.')
+                echo 'Retrying...'
+                retry(3) {
+                    sh '''
+                    docker run --rm student-app:$BUILD_NUMBER \
+                    sh -c 'test -s /usr/share/nginx/html/index.html'
+
+                    '''
+                }
+            }
+        }
+
+        stage('timeout') {
+            steps {
+                echo 'Timeout...'
+                timeout(time: 1, unit: 'MINUTES') {
+                    sh 'sleep 90'
+                }
+            }
+        }
+
+        stage('test'){
+            steps {
+                echo 'Testing...'
+                catchError(buildResult: 'SUCCESS', stageResult: 'FAILURE') {
+                    sh '''
+                    docker run --rm student-app:$BUILD_NUMBER \
+                    sh -c 'test -s /usr/share/nginx/html/index.html'
+                     '''
+                    
+                }
+            }
+        }
+
+        stage('deploy') {
+            steps {
+                echo 'Deploying...'
+                sh 'docker rm -f student-app || true'
+                sh 'docker run -d --name student-app -p 8089:80 student-app:$BUILD_NUMBER'
+                sh 'docker inspect student-app | grep IPAddress'
+                sh 'curl -I http://localhost:8089'
+                
             }
         }
     }
     post {
         always {
             echo 'Cleaning up...'
-            // Add your cleanup steps here
             sh 'docker rmi student-app:$BUILD_NUMBER || true'
         }
         success {
-            echo 'Pipeline completed successfully!'
+            echo 'Build succeeded!'
         }
         failure {
-            echo 'Pipeline failed!'
+            echo 'Build failed!'
         }
         unstable {
-            echo 'Pipeline is unstable!'
-        }
-        cleanup {
-            echo 'Performing cleanup after pipeline execution...'
-            // Add any additional cleanup steps here
+            echo 'Build is unstable!'
         }
     }
-
-
 }
