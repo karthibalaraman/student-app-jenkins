@@ -40,7 +40,7 @@ pipeline {
                 '''
             }
         }
-        stage{'Force Failure'} {
+        stage('Force Failure') {
             when {
                 expression { return params.FORCE_FAILURE }
             }
