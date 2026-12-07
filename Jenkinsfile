@@ -2,174 +2,72 @@ pipeline {
     agent any
 
     parameters {
-        string(name: 'APP_NAME', defaultValue: 'student-app', description: 'Application image name')
-        choice(name: 'DEPLOY_ENV', choices: ['development', 'testing', 'production'], description: 'Select the environment')
-        booleanParam(name: 'RUN_TESTS', defaultValue: true, description: 'Run tests before deployment')
-        booleanParam(name: 'APPROVED', defaultValue: true, description: 'Notify the team after deployment')
-
+        string(name: 'APP_NAME', defaultValue: 'student-app', description: 'Application name')
+        booleanParam(name: 'RUN_TESTS', defaultValue: true, description: 'Run tests after build')
     }
 
     stages {
-        stage('checkout code') {
+        stage('Checkout') {
             steps {
-                echo 'Checking out code...'
-
+                echo "checkout git"
                 git branch: 'main', url: 'https://github.com/karthibalaraman/student-app-jenkins.git'
 
             }
         }
+
+        stage('Validate Files') {
+            steps {
+                echo "Validating files..."
+                sh ' if [ ! -f Dockerfile ]; then echo "Dockerfile not found!"; exit 1; fi'
+                sh ' if [ ! -f index.html ]; then echo "index.html not found!"; exit 1; fi'
+                sh ' if [ ! -f Jenkinsfile ]; then echo "Jenkinsfile not found!"; exit 1; fi'
+            }
+        }
+
         stage('build') {
             steps {
-            
+                echo "Building ${params.APP_NAME}..."
+                sh ' docker build -t ${params.APP_NAME}:$BUILD_NUMBER .'
+            }
+        }
+
+        stage('Test') {
+            when {
+                expression { return params.RUN_TESTS }
+            }
+            steps {
+                echo "Running tests..."
+
                 sh '''
-                    echo "Building the application..."
-                    docker build -t ${APP_NAME}:$BUILD_NUMBER .
+                mkdir -p test-reports
+                touch test-reports/test-results.txt
 
+                echo "application name: ${params.APP_NAME}" > test-reports/test-results.txt
+                echo "application build number: $BUILD_NUMBER" >> test-reports/test-results.txt
+                echo "application build date: $(date)" >> test-reports/test-results.txt
                 '''
             }
         }
-        stage('test') {
+        stage('Archive Test Results') {
             when {
-                    expression { params.RUN_TESTS == true }
-
-                }
-            steps {
-                echo 'Running tests...'
-                sh '''
-                    echo "Running tests..."
-                    
-                '''
-            }
-                
-        }
-
-        stage('docker login') {
-            steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
-                    sh '''
-                        echo "Logging in to Docker Hub..."
-                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
-                        echo "Docker login successful."
-                    '''
-                }
-            }
-        }
-
-        stage('Docker push') {
-            steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
-                    sh '''
-                        echo "Logging in to Docker Hub..."
-                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
-
-                        docker tag ${APP_NAME}:$BUILD_NUMBER $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
-                        docker push $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
-
-                    '''
-                }
-            }
-        }
-
-        stage('Development Deployment') {
-            when {
-                expression { params.DEPLOY_ENV == 'development' }
-            }
-            
-            steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
-                    sh '''
-                        echo "Logging in to Docker Hub..."
-                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
-                    '''
-
-                    sh '''
-                    echo "Deploying to development environment..."
-                    docker rm -f ${APP_NAME}_dev || true
-                    docker run -d --name ${APP_NAME}_dev -p 8083:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
-                    
-                '''
-                }
-                
-            }
-        }
-
-        stage('Testing Deployment') {
-            when {
-                expression { params.DEPLOY_ENV == 'testing' }
+                expression { return params.RUN_TESTS }
             }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
-                    sh '''
-                        echo "Logging in to Docker Hub..."
-                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
-                    '''
-
-                    sh '''
-                    echo "Deploying to testing environment..."
-                    docker rm -f ${APP_NAME}_test || true
-                    docker run -d --name ${APP_NAME}_test -p 8084:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
-                    '''
-                }
-                
-            }
-        }
-        
-        stage('Production Deployment') {
-            when {
-               allOf {
-                    expression { params.DEPLOY_ENV == 'production' }
-                    expression { params.APPROVED == true }
-                }
-            }
-            steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-demo', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
-                    sh '''
-                        echo "Logging in to Docker Hub..."
-                        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
-                    '''
-
-                    sh '''
-                    echo "Deploying to production environment..."
-                    docker rm -f ${APP_NAME}_prod || true
-                    docker run -d --name ${APP_NAME}_prod -p 8085:80 $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
-                    
-                '''
-                }
-                
-            }
-        }
-
-        stage('Verify Deployment') {
-            steps {
-                echo 'Verifying deployment...'
-                sh '''
-                    echo "Verifying deployment..."
-
-                    docker inspect -f '{{.State.Running}}' ${APP_NAME}_dev || true
-                    docker logs ${APP_NAME}_dev
-
-                    docker ps -a | grep $DOCKER_USERNAME/${APP_NAME}:$BUILD_NUMBER
-                    
-                '''
+                echo "Archiving test results..."
+                archiveArtifacts artifacts: 'test-reports/test-results.txt', allowEmptyArchive: true
             }
         }
     }
 
     post {
         always {
-            echo 'Cleaning up...'
-            sh '''
-                echo "Cleaning up..."
-                docker logout || true
-            '''
+            echo "Cleaning up..."
         }
         success {
-            echo 'Build and deployment completed successfully!'
+            echo "Build succeeded!"
         }
-
         failure {
-            echo 'Build or deployment failed.'
+            echo "Build failed!"
         }
-
     }
 }
