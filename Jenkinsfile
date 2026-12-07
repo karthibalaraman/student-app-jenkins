@@ -34,7 +34,10 @@ pipeline {
                 echo 'Running tests...'
                 // Add your test steps here
 
-                echo "'Forcing pipeline failure for testing."
+                sh '''
+                    docker run --rm student-app:$BUILD_NUMBER \
+                        sh -c 'test -s /usr/share/nginx/html/index.html'
+                '''
             }
         }
         stage{'force Failure'} {
